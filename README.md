@@ -39,6 +39,17 @@ same `k380` command as on macOS, see
 
 ## Troubleshooting
 
+### `unable to open device` (TCC Input Monitoring)
+
+If running `k380` prints `unable to open device` even though the keyboard is
+connected, macOS is blocking the HID open — `sudo` does **not** help, because
+the permission is tied to the terminal app, not to root. Grant the terminal
+**Input Monitoring** permission (System Settings → Privacy & Security → Input
+Monitoring), then fully quit and relaunch it. See [AGENTS.md](./AGENTS.md)
+for the full diagnosis.
+
+### dyld: Library not loaded (hidapi removed by brew)
+
 `k380` links against the Homebrew `hidapi` **dylib** at runtime, so `hidapi` must
 stay installed after building. Homebrew does not know this hand-built binary
 depends on it, so `brew autoremove` / cleanup may remove it as an orphan.
