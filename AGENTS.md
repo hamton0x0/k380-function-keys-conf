@@ -16,7 +16,9 @@ Bluetooth keyboard. It talks to the device through
 ./build_Intel.sh
 ```
 
-Both scripts compile `k380_conf.c` into `k380`.
+Both scripts compile `k380_conf.c` into `k380`, then bundle the hidapi dylib and
+re-sign the binary (see the hidapi section below). They need `hidapi` installed
+at build time only.
 
 ## Run
 
@@ -67,23 +69,42 @@ build a probe that calls `hid_enumerate()` first. If it lists the K380
 fails, it is TCC, not connectivity. If `hid_enumerate()` lists nothing, the
 keyboard is not connected or the VID/PID does not match `0x046d`/`0xb342`.
 
-## Important: hidapi is linked dynamically
+## hidapi is bundled into the build (self-contained binary)
 
-Both build scripts link against the Homebrew `hidapi` **dylib**, not a static
-library:
+The Homebrew keg ships only a `.dylib`, no `.a`, so static linking is not an
+option. The build scripts therefore link against the Homebrew dylib (the linker
+records its install name, e.g.
+`/opt/homebrew/opt/hidapi/lib/libhidapi.0.dylib`) and then make the result
+self-contained:
 
-- `build_Apple_Silicon.sh` -> `/opt/homebrew/lib/libhidapi.dylib`
-- `build_Intel.sh` -> `/usr/local/lib/libhidapi.dylib`
+1. copy the real dylib (following the versioned symlink) to
+   `./libhidapi.0.dylib`, next to `k380`;
+2. `install_name_tool -change <homebrew path> @executable_path/libhidapi.0.dylib k380`;
+3. `codesign --force --sign - k380`, because `install_name_tool` invalidates the
+   signature and arm64 will not execute an unsigned binary.
 
-The linker records hidapi's install name (for example
-`/opt/homebrew/opt/hidapi/lib/libhidapi.0.dylib`) inside the `k380` binary, so
-**`hidapi` must remain installed at runtime**. Confirm the recorded path with:
+`build_Apple_Silicon.sh` does all of this; `build_Intel.sh` simply calls it,
+since `brew --prefix hidapi` resolves the right prefix on both platforms.
+
+Consequences:
+
+- `hidapi` is a **build-time** dependency only. Once built, `k380` runs without
+  Homebrew's copy, so `brew autoremove` / cleanup can no longer break it.
+- `libhidapi.0.dylib` is committed alongside `k380`; both must stay together
+  in the same directory.
+- Moving only the `k380` binary to another directory leaves the dylib behind and
+  it will fail with `Library not loaded: @executable_path/libhidapi.0.dylib`.
+  Keep the pair together, or rebuild after copying the source tree.
+
+Verify with:
 
 ```shell
-otool -L k380
+otool -L k380        # must show @executable_path/libhidapi.0.dylib
+codesign --verify k380
 ```
 
-If hidapi is missing, running `k380` fails with a dyld abort:
+The old failure mode, for reference — hidapi removed by Homebrew before the
+binary was bundled:
 
 ```
 dyld[...]: Library not loaded: /opt/homebrew/opt/hidapi/lib/libhidapi.0.dylib
@@ -91,31 +112,9 @@ dyld[...]: Library not loaded: /opt/homebrew/opt/hidapi/lib/libhidapi.0.dylib
   Reason: tried: '/opt/homebrew/opt/hidapi/lib/libhidapi.0.dylib' (no such file)
 ```
 
-This usually happens because nothing in Homebrew depends on `hidapi` — the
-binary is built by hand, so Homebrew does not track it — and `brew autoremove` /
-cleanup treats the library as an orphan and removes it. Fix:
-
-```shell
-brew install hidapi
-```
-
-To keep it from being removed again, either pin it:
-
-```shell
-brew pin hidapi
-```
-
-or make the binary self-contained by copying the dylib next to it and rewriting
-the load path:
-
-```shell
-cp /opt/homebrew/opt/hidapi/lib/libhidapi.0.dylib .
-install_name_tool -change /opt/homebrew/opt/hidapi/lib/libhidapi.0.dylib \
-  @executable_path/libhidapi.0.dylib k380
-```
-
-Note the Homebrew keg ships only `.dylib`, no `.a`, so static linking is not an
-option when building against the installed package.
+Fix for an already-built binary that still has the Homebrew path: `brew install
+hidapi`, then either rebuild (`./build_Apple_Silicon.sh`) or apply the three
+steps above by hand.
 
 ## Linux
 

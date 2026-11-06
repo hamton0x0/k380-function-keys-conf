@@ -9,12 +9,15 @@ brew install hidapi
 ```
 2. Build this app
 ```
-# suitable for intel chip mac
-./build_Intel.sh
-
 # suitable for apple silicon mac
 ./build_Apple_Silicon.sh
+
+# suitable for intel chip mac (same build; brew --prefix finds the right one)
+./build_Intel.sh
 ```
+The build also copies hidapi's dylib next to `k380` and re-signs the binary, so
+`hidapi` is only needed while building — Homebrew can remove it afterwards.
+
 3. Run it as root (Note that you might be asked to give permissions for terminal app to access input device)
 ```
 sudo ./k380 -f on
@@ -48,29 +51,31 @@ the permission is tied to the terminal app, not to root. Grant the terminal
 Monitoring), then fully quit and relaunch it. See [AGENTS.md](./AGENTS.md)
 for the full diagnosis.
 
-### dyld: Library not loaded (hidapi removed by brew)
+### dyld: Library not loaded (hidapi)
 
-`k380` links against the Homebrew `hidapi` **dylib** at runtime, so `hidapi` must
-stay installed after building. Homebrew does not know this hand-built binary
-depends on it, so `brew autoremove` / cleanup may remove it as an orphan.
+The build script bundles hidapi next to the binary, so `k380` does **not** need
+Homebrew's `hidapi` at runtime. The binary loads
+`@executable_path/libhidapi.0.dylib`, which is committed in this repository —
+keep `k380` and `libhidapi.0.dylib` in the same directory.
 
-If running `k380` aborts with:
+If you see:
 
 ```
-dyld[...]: Library not loaded: /opt/homebrew/opt/hidapi/lib/libhidapi.0.dylib
+dyld[...]: Library not loaded: @executable_path/libhidapi.0.dylib
   Referenced from: .../k380
-  Reason: tried: '/opt/homebrew/opt/hidapi/lib/libhidapi.0.dylib' (no such file)
 ```
 
-just reinstall it:
+the dylib was not copied along with the binary. Copy it back, or rebuild:
 
 ```shell
-brew install hidapi
+./build_Apple_Silicon.sh
 ```
 
-To prevent it from being removed again, either pin it (`brew pin hidapi`) or make
-the binary self-contained by copying the dylib next to it and rewriting the load
-path with `install_name_tool`. See [AGENTS.md](./AGENTS.md) for the full details.
+A binary built before bundling still points at
+`/opt/homebrew/opt/hidapi/lib/libhidapi.0.dylib` and fails the same way once
+`brew autoremove` removes the orphaned formula. Reinstalling `brew install
+hidapi` fixes it temporarily; rebuilding makes it permanent. See
+[AGENTS.md](./AGENTS.md) for details.
 
 ## Based on
 https://github.com/jergusg/k380-function-keys-conf
