@@ -77,5 +77,10 @@ A binary built before bundling still points at
 hidapi` fixes it temporarily; rebuilding makes it permanent. See
 [AGENTS.md](./AGENTS.md) for details.
 
+## Automatic mode
+
+To run `k380 -f on` automatically every time the keyboard reconnects, see
+[AUTO_CONNECT.md](./AUTO_CONNECT.md).
+
 ## Based on
 https://github.com/jergusg/k380-function-keys-conf
